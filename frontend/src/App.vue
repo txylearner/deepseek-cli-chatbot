@@ -1,40 +1,485 @@
 <script setup>
-import { computed, ref, watch } from 'vue'
-import { darkTheme, NConfigProvider, NMessageProvider } from 'naive-ui'
-import Workspace from './components/Workspace.vue'
-import { createThemeOverrides } from './theme'
+import { computed, ref } from 'vue'
 
-const STORAGE_KEY = 'chat-ui-theme'
-const requested = new URLSearchParams(location.search).get('theme')
-const theme = ref(
-  requested === 'light' || requested === 'dark'
-    ? requested
-    : localStorage.getItem(STORAGE_KEY) === 'light'
-      ? 'light'
-      : 'dark',
-)
+/* ---------------- 固定配置（页面上的文案都写死，不来自用户输入） ---------------- */
+const TOTAL_STUDENTS = 40
+const TYPE_HOME = '个人主页'
+const TYPE_CHAT = '聊天机器人'
+const TYPE_OTHER = '其他'
+const GUIDE_URL = 'https://github.com/a76854/vue-demo'
+const NOTICE_HTML =
+  '本周作业统一提交到这块板子上：把<strong>学号、姓名、项目地址</strong>填好就能上榜，' +
+  '类型选错可以在自己的记录上删除后重填。<strong>截止时间：本周五 23:59</strong>，过时不候。'
 
-watch(
-  theme,
-  (value) => {
-    localStorage.setItem(STORAGE_KEY, value)
-    document.documentElement.dataset.theme = value
-  },
-  { immediate: true },
-)
+const today = new Date().toLocaleDateString('zh-CN')
 
-const isDark = computed(() => theme.value === 'dark')
-const themeOverrides = computed(() => createThemeOverrides(isDark.value))
+/* ---------------- 提交记录 ---------------- */
+const records = ref([])
+const nextId = ref(1)
 
-function toggleTheme() {
-  theme.value = isDark.value ? 'light' : 'dark'
+/* ---------------- 统计：全部由 records 派生 ---------------- */
+const submitted = computed(() => records.value.length)
+const remaining = computed(() => Math.max(TOTAL_STUDENTS - submitted.value, 0))
+const rate = computed(() => Math.min(100, Math.round((submitted.value / TOTAL_STUDENTS) * 100)))
+
+/* ---------------- 交互 ---------------- */
+function removeRecord(id) {
+  records.value = records.value.filter((record) => record.id !== id)
+}
+
+function clearRecords() {
+  if (records.value.length === 0) return
+  if (confirm('确定要清空全部提交记录吗？此操作不可撤销。')) {
+    records.value = []
+  }
 }
 </script>
 
 <template>
-  <n-config-provider :theme="isDark ? darkTheme : null" :theme-overrides="themeOverrides">
-    <n-message-provider :max="2" placement="top-right">
-      <Workspace :theme="theme" @toggle-theme="toggleTheme" />
-    </n-message-provider>
-  </n-config-provider>
+  <div class="board">
+    <!-- 1. 页头与提示 -->
+    <header class="hero">
+      <p class="eyebrow">{{ today }}</p>
+      <h1 class="title">班级作业提交板</h1>
+      <p class="course">Web 前端开发 · 个人主页</p>
+
+      <div class="notice">
+        <p class="notice-text" v-html="NOTICE_HTML"></p>
+        <a class="notice-link" :href="GUIDE_URL" target="_blank" rel="noopener">查看提交说明 →</a>
+      </div>
+    </header>
+
+    <!-- 2. 统计与进度 -->
+    <section class="panel">
+      <div class="panel-head">
+        <h2 class="panel-title">提交进度</h2>
+        <span class="meta">总人数 {{ TOTAL_STUDENTS }}</span>
+      </div>
+
+      <div class="stat-row">
+        <div class="stat">
+          <span class="stat-num">{{ submitted }}</span>
+          <span class="stat-label">已提交</span>
+        </div>
+        <div class="stat">
+          <span class="stat-num">{{ remaining }}</span>
+          <span class="stat-label">未提交</span>
+        </div>
+        <div class="stat">
+          <span class="stat-num">{{ rate }}%</span>
+          <span class="stat-label">完成率</span>
+        </div>
+      </div>
+
+      <div class="progress" role="progressbar" aria-valuemin="0" aria-valuemax="100" :aria-valuenow="rate">
+        <div
+          class="progress-fill"
+          :class="{ doing: rate > 0 && rate < 100, done: rate >= 100 }"
+          :style="{ width: rate + '%' }"
+        ></div>
+      </div>
+
+      <p class="status" v-if="submitted === 0">还没有人提交，来抢第一个位置吧。</p>
+      <p class="status" v-else-if="submitted < TOTAL_STUDENTS">正在收集中，还差 {{ remaining }} 人。</p>
+      <p class="status status-done" v-else>全班 40 人全部提交完成，辛苦了。</p>
+
+      <p class="hint" v-show="submitted > 0">已有人提交，下面的名单会实时更新。</p>
+    </section>
+
+    <!-- 3. 记录列表 -->
+    <section class="panel">
+      <div class="panel-head">
+        <h2 class="panel-title">
+          提交记录
+          <span class="count">{{ records.length }}</span>
+        </h2>
+        <button class="btn ghost" type="button" @click="clearRecords">清空</button>
+      </div>
+
+      <ul class="record-list" v-if="records.length">
+        <li class="record" v-for="record in records" :key="record.id">
+          <div class="record-body">
+            <div class="record-top">
+              <span class="student-id">{{ record.studentId }}</span>
+              <span class="student-name">{{ record.name }}</span>
+              <span
+                class="badge"
+                :class="{
+                  'badge-home': record.type === TYPE_HOME,
+                  'badge-chat': record.type === TYPE_CHAT,
+                  'badge-other': record.type === TYPE_OTHER,
+                }"
+              >{{ record.type }}</span>
+            </div>
+            <a class="record-url" :href="record.url" target="_blank" rel="noopener">{{ record.url }}</a>
+            <p class="record-note" v-if="record.note">{{ record.note }}</p>
+          </div>
+          <button class="btn danger" type="button" @click="removeRecord(record.id)">删除</button>
+        </li>
+      </ul>
+      <p class="empty" v-else>暂无提交记录</p>
+    </section>
+
+    <footer class="foot">提交记录只保留在当前页面，刷新后会清空。</footer>
+  </div>
 </template>
+
+<style scoped>
+.board {
+  width: min(720px, calc(100% - 32px));
+  margin: 0 auto;
+  padding: 44px 0 64px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+/* ---------- 页头 ---------- */
+.hero {
+  padding: 4px 2px 0;
+}
+
+.eyebrow {
+  margin: 0;
+  font-size: 12.5px;
+  letter-spacing: 0.08em;
+  color: var(--muted);
+}
+
+.title {
+  margin: 6px 0 2px;
+  font-size: 30px;
+  line-height: 1.25;
+  letter-spacing: -0.01em;
+}
+
+.course {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--accent-strong);
+}
+
+.notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  justify-content: space-between;
+  margin-top: 18px;
+  padding: 14px 16px;
+  border: 1px solid var(--accent-border);
+  border-radius: 14px;
+  background: var(--accent-soft);
+}
+
+.notice-text {
+  margin: 0;
+  flex: 1 1 260px;
+  font-size: 13.5px;
+  line-height: 1.7;
+  color: var(--text-2);
+}
+
+.notice-text :deep(strong) {
+  color: var(--accent-strong);
+}
+
+.notice-link {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--accent-strong);
+  text-decoration: none;
+  border-bottom: 1px dashed currentColor;
+  transition: color 0.18s ease, opacity 0.18s ease;
+}
+
+.notice-link:hover {
+  color: var(--accent);
+  opacity: 0.85;
+}
+
+/* ---------- 卡片 ---------- */
+.panel {
+  padding: 20px 22px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+
+.panel-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.panel-title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 650;
+}
+
+.meta {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+/* ---------- 统计 ---------- */
+.stat-row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin: 16px 0 14px;
+}
+
+.stat {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: var(--surface-2);
+}
+
+.stat-num {
+  font-size: 24px;
+  font-weight: 700;
+  line-height: 1.3;
+  font-variant-numeric: tabular-nums;
+}
+
+.stat-label {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.progress {
+  height: 10px;
+  border-radius: 999px;
+  background: var(--surface-3);
+  overflow: hidden;
+}
+
+.progress-fill {
+  height: 100%;
+  width: 0;
+  border-radius: inherit;
+  background: linear-gradient(90deg, #6366f1, #8b5cf6);
+  transition: width 0.45s cubic-bezier(0.22, 0.61, 0.36, 1);
+}
+
+.progress-fill.doing {
+  background: linear-gradient(90deg, #6366f1, #3b82f6);
+}
+
+.progress-fill.done {
+  background: linear-gradient(90deg, #10b981, #059669);
+}
+
+.status {
+  margin: 12px 0 0;
+  font-size: 13px;
+  color: var(--text-2);
+}
+
+.status-done {
+  color: #047857;
+  font-weight: 600;
+}
+
+.hint {
+  margin: 6px 0 0;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+/* ---------- 按钮 ---------- */
+.btn {
+  padding: 9px 16px;
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 600;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  cursor: pointer;
+  transition: background-color 0.18s ease, border-color 0.18s ease, color 0.18s ease,
+    box-shadow 0.18s ease, transform 0.12s ease;
+}
+
+.btn:active {
+  transform: translateY(1px);
+}
+
+.btn.ghost {
+  color: var(--text-2);
+  background: transparent;
+  border-color: var(--line-strong);
+}
+
+.btn.ghost:hover {
+  color: var(--text);
+  background: var(--surface-2);
+}
+
+.btn.danger {
+  padding: 6px 10px;
+  color: #dc2626;
+  background: transparent;
+}
+
+.btn.danger:hover {
+  background: rgba(220, 38, 38, 0.08);
+}
+
+/* ---------- 记录列表 ---------- */
+.count {
+  display: inline-block;
+  min-width: 20px;
+  margin-left: 6px;
+  padding: 1px 7px;
+  font-size: 12px;
+  font-weight: 600;
+  text-align: center;
+  color: var(--accent-strong);
+  background: var(--accent-soft);
+  border-radius: 999px;
+}
+
+.record-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 14px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.record {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  justify-content: space-between;
+  padding: 14px 16px;
+  border: 1px solid transparent;
+  border-radius: 12px;
+  background: var(--surface-2);
+  transition: background-color 0.18s ease, border-color 0.18s ease;
+}
+
+.record:hover {
+  background: var(--surface);
+  border-color: var(--line-strong);
+}
+
+.record-body {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.record-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.student-id {
+  font-size: 13px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.student-name {
+  font-size: 14.5px;
+  font-weight: 650;
+}
+
+.badge {
+  padding: 2px 8px;
+  font-size: 12px;
+  color: #4338ca;
+  background: #eef2ff;
+  border-radius: 999px;
+}
+
+.badge-chat {
+  color: #0e7490;
+  background: #ecfeff;
+}
+
+.badge-other {
+  color: #92400e;
+  background: #fef3c7;
+}
+
+.record-url {
+  max-width: 100%;
+  overflow: hidden;
+  font-size: 13px;
+  color: var(--accent-strong);
+  text-decoration: none;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.record-url:hover {
+  text-decoration: underline;
+}
+
+.record-note {
+  margin: 0;
+  font-size: 13px;
+  color: var(--text-2);
+  overflow-wrap: anywhere;
+}
+
+.empty {
+  margin: 16px 0 0;
+  padding: 26px 0;
+  font-size: 13.5px;
+  text-align: center;
+  color: var(--muted);
+  border: 1px dashed var(--line-strong);
+  border-radius: 12px;
+}
+
+.foot {
+  padding-top: 4px;
+  font-size: 12px;
+  text-align: center;
+  color: var(--muted);
+}
+
+/* ---------- 窄屏 ---------- */
+@media (max-width: 620px) {
+  .board {
+    width: calc(100% - 24px);
+    padding: 28px 0 48px;
+  }
+
+  .title {
+    font-size: 24px;
+  }
+
+  .panel {
+    padding: 16px;
+    border-radius: 14px;
+  }
+
+  .stat-num {
+    font-size: 20px;
+  }
+
+  .record {
+    flex-direction: column;
+  }
+
+  .record > .btn.danger {
+    align-self: flex-end;
+  }
+}
+</style>
