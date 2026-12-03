@@ -220,7 +220,7 @@ python -m pip install -e ".[dev]"
 
 ```powershell
 deactivate
-cd "C:\Users\谭新宇\Desktop\智能AI应用作业\第2次作业"
+cd "D:\projects\chatbot"
 Get-ChildItem pyproject.toml
 ```
 
