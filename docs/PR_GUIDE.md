@@ -23,7 +23,7 @@
 ## 1. 推送分支 A 并开 PR
 
 ```powershell
-cd "C:\Users\谭新宇\Desktop\智能AI应用作业\第3次作业"
+cd "D:\projects\chatbot"
 git switch feat/fastapi-chat-sessions
 git push -u origin feat/fastapi-chat-sessions
 ```
