@@ -1,85 +1,56 @@
-# frontend —— 聊天界面
+# frontend —— 班级作业提交板
 
-Vue 3 + Vite 的聊天前端，**已经接上 backend 的接口**：会话列表、历史消息、流式对话、删除会话都是真实数据，
-消息写进后端的 SQLite。
+第七次作业：在第六次创建的 Vue 3 + Vite 工程里，用已讲过的 Vue 知识实现一个作业提交板。
+**整页只写了一个 `src/App.vue`**——没有拆组件、没有接后端，也没有用 `watch` / 生命周期 / `localStorage`。
 
-## 前置条件
-
-先把后端跑起来（8000 端口）：
-
-~~~powershell
-cd ../backend
-.\.venv\Scripts\python.exe -m uvicorn chatbot.app:app --host 127.0.0.1 --port 8000
-~~~
-
-开发服务器通过 Vite 代理把 `/chat`、`/sessions`、`/health` 转发到 `http://127.0.0.1:8000`（见 `vite.config.js`），
-所以前端代码里只写相对路径，同源部署时不用改。
-
-## 命令
+## 启动方式
 
 ~~~bash
 cd frontend
-npm install
+npm install      # 首次运行；本目录已带 node_modules，可跳过
 npm run dev      # http://localhost:5173
-npm run build    # 产物在 dist/（已忽略）
+~~~
+
+打包预览：
+
+~~~bash
+npm run build
 npm run preview
 ~~~
 
-## 技术栈
+## 本次实现的功能
 
-| 用途 | 选型 |
-|---|---|
-| 框架 | Vue 3（`<script setup>` + 组合式 API） |
-| 构建 | Vite 8 |
-| 组件库 | [Naive UI](https://www.naiveui.com/) |
-| 图标 | [Lucide](https://lucide.dev/) |
-| 样式 | 原生 CSS 变量 + scoped 样式 |
+| 区域 | 实现 |
+| --- | --- |
+| 页头 | 标题「班级作业提交板」、课程信息 `Web 前端开发 · 个人主页`、当天日期 `new Date().toLocaleDateString('zh-CN')` |
+| 提示区 | `v-html` 渲染含 `<strong>` 的固定文案；外链用 `:href` + `target="_blank"` |
+| 统计 | 总人数固定 40，已提交 / 未提交 / 完成率三个数字全部由列表 `computed` 派生 |
+| 进度条 | 宽度用 `:style="{ width: rate + '%' }"`，状态用 `:class` 对象语法（`doing` / `done`） |
+| 状态文案 | `v-if / v-else-if / v-else` 三态；「已有人提交」的提示用 `v-show` 控制 |
+| 类型统计 | 个人主页 / 聊天机器人 / 其他三个数字，同样由列表经 `computed` 统计 |
+| 表单 | 学号 / 姓名 / 项目地址 `v-model.trim` 必填，`<select v-model>` 选类型，备注 `maxlength="100"` + `{{ form.note.length }}/100` 字数 |
+| 校验 | `<form @submit.prevent="submitForm">`；必填为空时在对应输入框下方用 `v-if` 显示错误，且不添加记录 |
+| 列表 | `v-for` + `:key="record.id"`，显示学号、姓名、可点击的项目地址、类型徽标、备注（有才显示） |
+| 删除 / 清空 | 单条「删除」用 `@click="removeRecord(record.id)"`；顶部「清空」`confirm` 后清空 |
+| 空状态 | 列表为空时用 `v-else` 显示「暂无提交记录」 |
+| 样式 | `<style scoped>`，卡片式布局、最大宽度 720px 居中、窄屏单列；输入框与按钮有 hover / focus 效果 |
 
-## 目录
+## 用到的 Vue 知识点
 
-~~~text
-src/
-├── App.vue                 # 主题状态 + ConfigProvider / MessageProvider
-├── main.js
-├── theme.js                # Naive UI 主题变量（亮/暗）
-├── assets/main.css         # 设计变量与全局样式
-├── api/client.js           # 后端接口：overview / messages / delete / stream
-├── utils/format.js         # “刚刚 / 今天 10:24 / 昨天” 时间格式
-└── components/
-    ├── Workspace.vue       # 容器：会话状态、流式发送、删除、离线重试
-    ├── AppSidebar.vue      # 侧边栏：会话列表、搜索、新建、主题
-    ├── ChatHeader.vue      # 顶部：标题、模型标签、删除确认
-    ├── MessageList.vue     # 消息区：骨架屏 / 空状态 / 气泡
-    ├── MessageBubble.vue   # 气泡：代码块、复制、流式光标
-    ├── EmptyState.vue      # 空状态与示例话题
-    └── ChatComposer.vue    # 输入区：Enter 发送、停止生成
-~~~
+`ref`、`computed`、`v-model`（含 `.trim`）、`v-if / v-else-if / v-else`、`v-show`、`v-for` / `:key`、
+`:class` 对象语法、`:style` 动态样式、`@submit.prevent`、`v-html`、`:href` 绑定。
 
-## 对接的接口
+## 文件说明
 
-| 前端动作 | 后端接口 |
-|---|---|
-| 启动 / 新建后刷新会话 | `GET /sessions/overview` |
-| 点开某个会话 | `GET /sessions/{id}/messages` |
-| 发送消息 | `POST /chat/stream`（逐块读取纯文本，边读边渲染） |
-| 删除会话 | `DELETE /sessions/{id}` |
-| 侧边栏连接状态 | 请求成功即视为在线，失败切到“后端未连接” |
+| 文件 | 说明 |
+| --- | --- |
+| `src/App.vue` | 本次作业的全部实现（结构 + 逻辑 + 样式，单文件） |
+| `src/assets/main.css` | 精简为 CSS 变量、重置与页面底色，组件样式都在 App.vue 里 |
+| `index.html` | 标题改为「班级作业提交板」 |
+| `src/main.js`、`vite.config.js`、`package.json` | 沿用第六次工程，未改动 |
 
-新建对话时前端先用 `web-xxxx` 作临时会话 ID，第一次发送由后端 `append_turn()` 创建会话并落库，
-流结束后再拉一次 `/sessions/overview` 刷新标题和排序。
+> `src/components/`、`src/api/`、`src/theme.js` 等是第六次聊天界面的文件，本次既没有使用也没有修改（`main` 分支保持原样）。
 
-## 界面状态
+## 数据说明
 
-- **加载**：切换会话时显示骨架屏
-- **空**：新会话显示引导页与示例话题
-- **离线**：顶部出现红色提示条，可点「重试」；侧边栏状态点变红
-- **发送失败**：后端整轮回滚，前端撤掉这一轮气泡并把输入还给用户
-- **停止生成**：发送中按钮变成停止，`AbortController` 中断流；已生成的部分仍会由后端落库
-
-## UI 组件与素材来源
-
-- Naive UI —— <https://www.naiveui.com/>
-- Lucide —— <https://lucide.dev/>
-
-同类可替换资源：Uiverse、shadcn-vue、daisyUI、Element Plus、Arco Design Vue、PrimeVue、Vuetify、
-HyperUI / Flowbite（详见项目根 README 的选择说明）。
+提交记录只保存在内存中，刷新页面即清空——本次作业不要求持久化，也没有使用 `localStorage`。

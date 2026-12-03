@@ -6,6 +6,7 @@ const TOTAL_STUDENTS = 40
 const TYPE_HOME = '个人主页'
 const TYPE_CHAT = '聊天机器人'
 const TYPE_OTHER = '其他'
+const TYPE_OPTIONS = [TYPE_HOME, TYPE_CHAT, TYPE_OTHER]
 const GUIDE_URL = 'https://github.com/a76854/vue-demo'
 const NOTICE_HTML =
   '本周作业统一提交到这块板子上：把<strong>学号、姓名、项目地址</strong>填好就能上榜，' +
@@ -17,12 +18,45 @@ const today = new Date().toLocaleDateString('zh-CN')
 const records = ref([])
 const nextId = ref(1)
 
+/* ---------------- 表单 ---------------- */
+const form = ref({ studentId: '', name: '', url: '', type: TYPE_HOME, note: '' })
+const errors = ref({ studentId: '', name: '', url: '' })
+
 /* ---------------- 统计：全部由 records 派生 ---------------- */
 const submitted = computed(() => records.value.length)
 const remaining = computed(() => Math.max(TOTAL_STUDENTS - submitted.value, 0))
 const rate = computed(() => Math.min(100, Math.round((submitted.value / TOTAL_STUDENTS) * 100)))
 
+const typeCounts = computed(() => {
+  const counts = { [TYPE_HOME]: 0, [TYPE_CHAT]: 0, [TYPE_OTHER]: 0 }
+  records.value.forEach((record) => {
+    if (counts[record.type] !== undefined) counts[record.type] += 1
+  })
+  return counts
+})
+
 /* ---------------- 交互 ---------------- */
+function submitForm() {
+  errors.value = {
+    studentId: form.value.studentId ? '' : '请填写学号',
+    name: form.value.name ? '' : '请填写姓名',
+    url: form.value.url ? '' : '请填写项目地址',
+  }
+  if (errors.value.studentId || errors.value.name || errors.value.url) return
+
+  records.value.push({
+    id: nextId.value++,
+    studentId: form.value.studentId,
+    name: form.value.name,
+    url: form.value.url,
+    type: form.value.type,
+    note: form.value.note.trim(),
+  })
+
+  form.value = { studentId: '', name: '', url: '', type: TYPE_HOME, note: '' }
+  errors.value = { studentId: '', name: '', url: '' }
+}
+
 function removeRecord(id) {
   records.value = records.value.filter((record) => record.id !== id)
 }
@@ -86,7 +120,105 @@ function clearRecords() {
       <p class="hint" v-show="submitted > 0">已有人提交，下面的名单会实时更新。</p>
     </section>
 
-    <!-- 3. 记录列表 -->
+    <!-- 3. 按作业类型统计 -->
+    <section class="panel">
+      <div class="panel-head">
+        <h2 class="panel-title">按作业类型统计</h2>
+        <span class="meta">个人主页 / 聊天机器人 / 其他</span>
+      </div>
+
+      <div class="type-row">
+        <div class="type-card type-card-home">
+          <span class="type-name">个人主页</span>
+          <span class="type-num">{{ typeCounts[TYPE_HOME] }}</span>
+        </div>
+        <div class="type-card type-card-chat">
+          <span class="type-name">聊天机器人</span>
+          <span class="type-num">{{ typeCounts[TYPE_CHAT] }}</span>
+        </div>
+        <div class="type-card type-card-other">
+          <span class="type-name">其他</span>
+          <span class="type-num">{{ typeCounts[TYPE_OTHER] }}</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- 4. 提交表单 -->
+    <section class="panel">
+      <div class="panel-head">
+        <h2 class="panel-title">提交作业</h2>
+        <span class="meta">带 <em class="req">*</em> 为必填</span>
+      </div>
+
+      <form class="form" @submit.prevent="submitForm">
+        <div class="grid">
+          <div class="field">
+            <label class="label" for="student-id">学号 <em class="req">*</em></label>
+            <input
+              id="student-id"
+              class="control"
+              type="text"
+              v-model.trim="form.studentId"
+              placeholder="例如 2023012345"
+              :class="{ invalid: errors.studentId }"
+            />
+            <p class="error" v-if="errors.studentId">{{ errors.studentId }}</p>
+          </div>
+
+          <div class="field">
+            <label class="label" for="student-name">姓名 <em class="req">*</em></label>
+            <input
+              id="student-name"
+              class="control"
+              type="text"
+              v-model.trim="form.name"
+              placeholder="例如 小明"
+              :class="{ invalid: errors.name }"
+            />
+            <p class="error" v-if="errors.name">{{ errors.name }}</p>
+          </div>
+
+          <div class="field">
+            <label class="label" for="project-url">项目地址 <em class="req">*</em></label>
+            <input
+              id="project-url"
+              class="control"
+              type="text"
+              v-model.trim="form.url"
+              placeholder="https://github.com/你的账号/项目"
+              :class="{ invalid: errors.url }"
+            />
+            <p class="error" v-if="errors.url">{{ errors.url }}</p>
+          </div>
+
+          <div class="field">
+            <label class="label" for="project-type">作业类型</label>
+            <select id="project-type" class="control" v-model="form.type">
+              <option v-for="item in TYPE_OPTIONS" :key="item" :value="item">{{ item }}</option>
+            </select>
+          </div>
+
+          <div class="field field-full">
+            <label class="label" for="project-note">备注</label>
+            <textarea
+              id="project-note"
+              class="control textarea"
+              rows="3"
+              maxlength="100"
+              v-model="form.note"
+              placeholder="选填，例如「部署在 Vercel」「课题换了」"
+            ></textarea>
+            <p class="counter">{{ form.note.length }}/100</p>
+          </div>
+        </div>
+
+        <div class="actions">
+          <button class="btn primary" type="submit">提交作业</button>
+        </div>
+      </form>
+    </section>
+
+    <!-- 5. 记录列表 -->
     <section class="panel">
       <div class="panel-head">
         <h2 class="panel-title">
@@ -295,6 +427,130 @@ function clearRecords() {
   color: var(--muted);
 }
 
+/* ---------- 类型统计 ---------- */
+.type-row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 14px;
+}
+
+.type-card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px 16px;
+  border-radius: 12px;
+  background: var(--surface-2);
+  border-left: 3px solid #6366f1;
+}
+
+.type-card-chat {
+  border-left-color: #0ea5e9;
+}
+
+.type-card-other {
+  border-left-color: #f59e0b;
+}
+
+.type-name {
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.type-num {
+  font-size: 22px;
+  font-weight: 700;
+  line-height: 1.3;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- 表单 ---------- */
+.form {
+  margin-top: 16px;
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px 16px;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.field-full {
+  grid-column: 1 / -1;
+}
+
+.label {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.req {
+  font-style: normal;
+  color: #dc2626;
+}
+
+.control {
+  width: 100%;
+  padding: 10px 12px;
+  font: inherit;
+  font-size: 14px;
+  color: var(--text);
+  background: var(--input-bg);
+  border: 1px solid var(--line-strong);
+  border-radius: 10px;
+  transition: border-color 0.18s ease, box-shadow 0.18s ease, background-color 0.18s ease;
+}
+
+.control:hover {
+  border-color: var(--accent-border);
+}
+
+.control:focus {
+  outline: none;
+  border-color: var(--accent);
+  background: var(--surface);
+  box-shadow: 0 0 0 3px var(--accent-ring);
+}
+
+.control.invalid {
+  border-color: #dc2626;
+  box-shadow: 0 0 0 3px rgba(220, 38, 38, 0.14);
+}
+
+.textarea {
+  min-height: 78px;
+  resize: vertical;
+  line-height: 1.65;
+}
+
+.error {
+  margin: 0;
+  font-size: 12.5px;
+  color: #dc2626;
+}
+
+.counter {
+  margin: 0;
+  font-size: 12px;
+  text-align: right;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.actions {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 16px;
+}
+
 /* ---------- 按钮 ---------- */
 .btn {
   padding: 9px 16px;
@@ -310,6 +566,21 @@ function clearRecords() {
 
 .btn:active {
   transform: translateY(1px);
+}
+
+.btn.primary {
+  color: #fff;
+  background: linear-gradient(135deg, #6366f1, #8b5cf6);
+  box-shadow: 0 8px 18px rgba(99, 102, 241, 0.24);
+}
+
+.btn.primary:hover {
+  filter: brightness(1.06);
+}
+
+.btn.primary:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px var(--accent-ring);
 }
 
 .btn.ghost {
@@ -470,7 +741,12 @@ function clearRecords() {
     border-radius: 14px;
   }
 
-  .stat-num {
+  .grid {
+    grid-template-columns: 1fr;
+  }
+
+  .stat-num,
+  .type-num {
     font-size: 20px;
   }
 
