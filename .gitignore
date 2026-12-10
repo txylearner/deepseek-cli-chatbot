@@ -51,3 +51,7 @@ Thumbs.db
 chatbot_api.txt
 原理.txt
 演示命令.txt
+
+# 课程材料（含学号姓名，禁止提交）
+*.docx
+操作清单.txt
