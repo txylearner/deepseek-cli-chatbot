@@ -9,7 +9,12 @@ from __future__ import annotations
 from fastapi import Depends, Request
 
 from ..core.config import get_settings
+from ..repositories.search_repository import (
+    DeepSeekSearchRepository,
+    SearchRepository,
+)
 from ..repositories.session_repository import SessionRepository
+from ..services.agent_service import AgentService
 from ..services.chat_service import ChatService
 from ..services.study_service import StudyService
 
@@ -36,3 +41,20 @@ def get_chat_service(
 
 def get_study_service(client=Depends(get_model_client)) -> StudyService:
     return StudyService(get_settings(), client=client)
+
+
+def get_search_repository(request: Request) -> SearchRepository:
+    """搜索仓库：测试里用 app.dependency_overrides 换成返回固定结果的替身。"""
+    repository = getattr(request.app.state, "search_repository", None)
+    if repository is None:
+        repository = DeepSeekSearchRepository.from_settings(get_settings())
+        request.app.state.search_repository = repository
+    return repository
+
+
+def get_agent_service(
+    repository: SessionRepository = Depends(get_repository),
+    client=Depends(get_model_client),
+    search: SearchRepository = Depends(get_search_repository),
+) -> AgentService:
+    return AgentService(repository, get_settings(), client=client, search=search)

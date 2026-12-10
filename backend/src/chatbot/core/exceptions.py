@@ -38,3 +38,21 @@ class StorageError(ChatbotError):
     """数据库读写失败：一次事务已经整体回滚，调用方可以安全重试。"""
 
     status_code = 500
+
+
+class EmptyReplyError(ModelCallError):
+    """模型返回空内容：按上游失败处理（502），且不写入历史。"""
+
+
+class ServiceUnavailableError(ChatbotError):
+    """依赖未配置或暂不可用（例如没填 API Key）。"""
+
+    status_code = 503
+
+
+class SearchError(Exception):
+    """搜索数据源失败。
+
+    它刻意不继承 ChatbotError：搜索属于“工具执行失败”，
+    由 Agent 循环捕获后作为工具结果回传给模型，不能直接变成 HTTP 错误。
+    """

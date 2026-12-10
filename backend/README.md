@@ -37,6 +37,51 @@
 - 侧边栏品牌、欢迎页、助手头像与 favicon 使用鲸鱼娘图标
 - 51 个离线测试
 
+## 第八次作业新增：Agent 与搜索
+
+`POST /agent` 的请求体与 `/chat` 相同，响应多带过程与来源：
+
+```json
+{
+  "session_id": "u1",
+  "reply": "根据搜索结果，……",
+  "steps":  [{"type": "search", "query": "DeepSeek 新模型", "count": 3}],
+  "sources": [{"title": "…", "url": "https://…"}]
+}
+```
+
+### 分层落点
+
+| 层 | 文件 | 职责 |
+| --- | --- | --- |
+| Controller | `api/agent.py` | 请求体 → Service → 响应模型，不写业务 |
+| Service | `services/agent_service.py` | 校验、读历史、调循环、成功后 `append_turn`、异常翻译 |
+| Service | `services/agent_loop.py` | 纯循环：tool_calls → 执行 → role=tool → 再请求；5 轮封顶 |
+| Repository | `repositories/search_repository.py` | `SearchRepository` 协议 + DeepSeek 实现 + 结果归一化 |
+| 协议 | `llm/tools.py` | `search_web` 的 function schema |
+
+### 循环约定
+
+- 模型返回 `tool_calls` 就逐个执行，结果写成 `{"role": "tool", "tool_call_id": ...}` 追加；
+- 没有 `tool_calls` 即最终回答；最多 `CHATBOT_AGENT_MAX_STEPS`（默认 5）轮，
+  超出后追加「请基于已有搜索结果直接回答，不要再调用工具。」并去掉 tools 再请求一次；
+- 搜索异常不让请求失败：`SearchError` 被捕获后以 `{"error": ...}` 交给模型，由模型降级说明；
+- 来源按 URL 去重，`summary` 截断 500 字，`count` 夹到 1–5，参数 JSON 坏了按空参数处理；
+- 成功才写历史；模型失败返回 502，Key 未配置返回 503，都不留半轮。
+
+### 测试
+
+```powershell
+python -m pytest -q                 # 71 条，全部离线
+python -m pytest tests/unit -q      # 循环与搜索归一化
+python -m pytest tests/integration -q
+```
+
+### 接口前缀
+
+所有接口额外挂在 `/api` 下（`/api/agent`、`/api/sessions` …，`include_in_schema=False`），
+前端开发代理与生产托管共用同一个 base，Vite 不需要 rewrite。
+
 ## 环境要求
 
 - Python 3.12+

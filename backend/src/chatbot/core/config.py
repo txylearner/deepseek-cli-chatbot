@@ -30,6 +30,13 @@ class Settings(BaseSettings):
     max_history: int = Field(default=20, ge=1, le=100)
     db_path: str = "chat.db"
 
+    # ---- Agent 与搜索 ----
+    model_timeout: float = Field(default=60.0, gt=0)
+    search_url: str = "https://api.deepseek.com/v1/tools/search"
+    search_timeout: float = Field(default=15.0, gt=0)
+    search_count: int = Field(default=3, ge=1, le=5)
+    agent_max_steps: int = Field(default=5, ge=1, le=10)
+
     @property
     def api_key_value(self) -> str:
         """只在创建客户端时取出明文，绝不用于日志或响应。"""
