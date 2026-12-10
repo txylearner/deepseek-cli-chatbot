@@ -80,7 +80,8 @@ async function remove(id) {
 
 <style scoped>
 .sessions {
-  height: 100%;
+  flex: 1;
+  min-height: 0;
   overflow-y: auto;
   padding: 30px 24px 40px;
 }

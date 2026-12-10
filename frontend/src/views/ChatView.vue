@@ -190,7 +190,9 @@ onBeforeUnmount(() => {
   position: relative;
   display: grid;
   grid-template-columns: 292px minmax(0, 1fr);
-  height: 100%;
+  grid-template-rows: minmax(0, 1fr);
+  flex: 1;
+  min-height: 0;
   overflow: hidden;
 }
 
@@ -198,12 +200,16 @@ onBeforeUnmount(() => {
   display: flex;
   flex-direction: column;
   min-width: 0;
-  height: 100%;
+  min-height: 0;
+  overflow: hidden;
 }
 
 .messages-wrap {
   flex: 1;
   min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
 }
 
 .composer-wrap {

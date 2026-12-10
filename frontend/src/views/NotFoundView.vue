@@ -14,7 +14,8 @@
   align-items: center;
   justify-content: center;
   gap: 10px;
-  height: 100%;
+  flex: 1;
+  min-height: 0;
   text-align: center;
   padding: 24px;
 }

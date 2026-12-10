@@ -134,6 +134,8 @@ html[data-theme='light'] .topnav {
 .page {
   flex: 1;
   min-height: 0;
+  display: flex;
+  flex-direction: column;
   overflow: hidden;
   position: relative;
 }
