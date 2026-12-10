@@ -91,6 +91,9 @@ export const useChatStore = defineStore('chat', () => {
     activeId.value = id
     loading.value = true
     error.value = ''
+    // 切换会话时清掉上一轮的 Agent 过程，避免“张冠李戴”
+    steps.value = []
+    sources.value = []
     try {
       const data = await api.listMessages(id)
       if (token !== sequence) return

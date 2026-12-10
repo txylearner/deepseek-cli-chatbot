@@ -38,7 +38,9 @@ const themeOverrides = computed(() => createThemeOverrides(ui.isDark))
           </button>
         </nav>
 
-        <router-view class="page" />
+        <main class="page">
+          <router-view />
+        </main>
       </div>
     </n-message-provider>
   </n-config-provider>
@@ -132,6 +134,8 @@ html[data-theme='light'] .topnav {
 .page {
   flex: 1;
   min-height: 0;
+  overflow: hidden;
+  position: relative;
 }
 
 @media (max-width: 640px) {

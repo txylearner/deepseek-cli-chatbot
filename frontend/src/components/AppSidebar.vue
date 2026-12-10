@@ -92,7 +92,7 @@ const isDark = computed(() => props.theme === 'dark')
   flex-direction: column;
   gap: 14px;
   padding: 18px 14px 14px;
-  height: 100vh;
+  height: 100%;
   border-right: 1px solid var(--border);
   background: var(--panel);
   backdrop-filter: blur(18px);
