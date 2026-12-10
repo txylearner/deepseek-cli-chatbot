@@ -7,6 +7,8 @@ import EmptyState from './EmptyState.vue'
 const props = defineProps({
   messages: { type: Array, default: () => [] },
   loading: { type: Boolean, default: false },
+  // Agent 步骤/来源条数：新内容出现时也要滚到底
+  trace: { type: Number, default: 0 },
 })
 defineEmits(['pick'])
 
@@ -20,6 +22,7 @@ function scrollToBottom() {
 }
 
 watch(() => props.messages.length, scrollToBottom)
+watch(() => props.trace, scrollToBottom)
 watch(
   () => props.loading,
   (value) => {
@@ -42,6 +45,7 @@ watch(
 
       <template v-else>
         <MessageBubble v-for="(item, index) in messages" :key="index" :message="item" />
+        <slot />
       </template>
     </div>
   </div>

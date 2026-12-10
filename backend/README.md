@@ -77,6 +77,11 @@ python -m pytest tests/unit -q      # 循环与搜索归一化
 python -m pytest tests/integration -q
 ```
 
+### 静态页托管
+
+`create_app(frontend_dir=...)` 优先托管 `frontend/dist` 并做 history 回退（`/chat/u1` 刷新不 404）；
+没构建时退回 `webui` 生成的旧单文件页面。测试可以用 `create_app(frontend_dir=tmp_dist)` 造一个最小 dist。
+
 ### 接口前缀
 
 所有接口额外挂在 `/api` 下（`/api/agent`、`/api/sessions` …，`include_in_schema=False`），

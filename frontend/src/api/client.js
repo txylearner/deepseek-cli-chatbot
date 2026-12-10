@@ -1,22 +1,26 @@
 /**
- * 后端接口封装：路径与 backend/README.md 的接口清单一致。
+ * 后端接口封装：统一 base、统一错误、统一 JSON。
  *
- * 开发期由 Vite 代理把 /chat、/sessions 转发到 http://127.0.0.1:8000（见 vite.config.js），
- * 所以这里一律写相对路径：同源部署时不用改任何代码。
+ * 开发期由 Vite 把 /api 代理到 http://127.0.0.1:8000（见 vite.config.js）；
+ * 生产期由 FastAPI 同一端口托管前端与 /api 接口，两边地址完全一致。
+ * 地址来自 VITE_API_BASE，默认 /api；用 ?? 而不是 ||，空字符串同样是合法值。
  */
 
+export const BASE = import.meta.env.VITE_API_BASE ?? '/api'
+
 export class ApiError extends Error {
-  constructor(message, status) {
+  constructor(message, status = 0) {
     super(message)
     this.name = 'ApiError'
     this.status = status
   }
 }
 
-async function readError(response) {
+export async function readError(response) {
   try {
     const data = await response.json()
     if (data && typeof data.detail === 'string' && data.detail) return data.detail
+    if (data && typeof data.msg === 'string' && data.msg) return data.msg
   } catch {
     /* 不是 JSON，继续读文本 */
   }
@@ -29,55 +33,53 @@ async function readError(response) {
   return `HTTP ${response.status}`
 }
 
-async function request(path, options) {
-  const response = await fetch(path, options)
+export async function request(path, options = {}) {
+  const response = await fetch(`${BASE}${path}`, {
+    ...options,
+    headers: { 'Content-Type': 'application/json', ...(options.headers || {}) },
+  })
   if (!response.ok) throw new ApiError(await readError(response), response.status)
+  if (response.status === 204) return null
   return response.json()
 }
 
-/** GET /sessions/overview -> { sessions: [{ id, title, message_count, updated_at }] } */
-export function fetchOverview() {
-  return request('/sessions/overview')
-}
+const encode = (value) => encodeURIComponent(value)
 
-/** GET /sessions/{id}/messages(?keyword=) -> { session_id, messages: [{ role, content }] } */
-export function fetchMessages(sessionId, keyword) {
-  const query = keyword ? `?keyword=${encodeURIComponent(keyword)}` : ''
-  return request(`/sessions/${encodeURIComponent(sessionId)}/messages${query}`)
-}
+export const api = {
+  health: () => request('/health'),
 
-/** DELETE /sessions/{id}：不存在时也当成功（404 会被后端语义化返回） */
-export async function deleteSession(sessionId) {
-  const response = await fetch(`/sessions/${encodeURIComponent(sessionId)}`, { method: 'DELETE' })
-  if (!response.ok && response.status !== 404) {
-    throw new ApiError(await readError(response), response.status)
-  }
-}
+  /** GET /api/sessions -> { sessions: [id, ...] } */
+  listSessions: () => request('/sessions'),
 
-/**
- * POST /chat/stream：逐块读取纯文本，边读边把累积内容交给 onDelta。
- * 返回完整回复；调用方传入 signal 可以用 AbortController 中断。
- */
-export async function streamChat({ sessionId, message, signal, onDelta }) {
-  const response = await fetch('/chat/stream', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ session_id: sessionId, message }),
-    signal,
-  })
-  if (!response.ok) throw new ApiError(await readError(response), response.status)
-  if (!response.body) throw new ApiError('当前浏览器不支持流式读取响应', 0)
+  /** GET /api/sessions/overview -> { sessions: [{ id, title, message_count, updated_at }] } */
+  overview: () => request('/sessions/overview'),
 
-  const reader = response.body.getReader()
-  const decoder = new TextDecoder('utf-8')
-  let answer = ''
+  /** GET /api/sessions/{id}/messages(?keyword=) */
+  listMessages: (sessionId, keyword) => {
+    const query = keyword ? `?keyword=${encode(keyword)}` : ''
+    return request(`/sessions/${encode(sessionId)}/messages${query}`)
+  },
 
-  while (true) {
-    const { done, value } = await reader.read()
-    if (done) break
-    const chunk = decoder.decode(value, { stream: true })
-    answer += chunk
-    if (onDelta) onDelta(chunk, answer)
-  }
-  return answer
+  /** DELETE /api/sessions/{id}：不存在也当成功 */
+  async deleteSession(sessionId) {
+    const response = await fetch(`${BASE}/sessions/${encode(sessionId)}`, { method: 'DELETE' })
+    if (!response.ok && response.status !== 404) {
+      throw new ApiError(await readError(response), response.status)
+    }
+  },
+
+  chat: (sessionId, message, signal) =>
+    request('/chat', {
+      method: 'POST',
+      body: JSON.stringify({ session_id: sessionId, message }),
+      signal,
+    }),
+
+  /** Agent：返回 { reply, steps, sources }；signal 用于「停止」 */
+  agent: (sessionId, message, signal) =>
+    request('/agent', {
+      method: 'POST',
+      body: JSON.stringify({ session_id: sessionId, message }),
+      signal,
+    }),
 }
