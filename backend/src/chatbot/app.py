@@ -42,11 +42,16 @@ def create_app() -> FastAPI:
         lifespan=lifespan,
     )
 
-    # 全局状态挂在 app.state：仓库与模型客户端都从这里注入
+    # 全局状态挂在 app.state：仓库、模型客户端与搜索仓库都从这里注入
     application.state.repository = None
     application.state.model_client = None
+    application.state.search_repository = None
 
     application.include_router(api_router)
+    # 同一套接口再挂一份 /api 前缀：前端开发期走 Vite 代理 /api（不必 rewrite），
+    # 生产期由同一个服务托管静态页，两种环境用同一个 base，减少一类联调错误。
+    # include_in_schema=False：OpenAPI 里仍只出现一份契约。
+    application.include_router(api_router, prefix="/api", include_in_schema=False)
 
     @application.exception_handler(ChatbotError)
     def handle_chatbot_error(request: Request, exc: ChatbotError) -> JSONResponse:
