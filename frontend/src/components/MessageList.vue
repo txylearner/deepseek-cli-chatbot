@@ -53,8 +53,11 @@ watch(
 
 <style scoped>
 .messages {
-  height: 100%;
+  flex: 1;
+  min-height: 0;
+  height: auto;
   overflow-y: auto;
+  overscroll-behavior: contain;
   padding: 28px 24px 8px;
 }
 
