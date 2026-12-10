@@ -1,103 +1,138 @@
-# DeepSeek 对话机器人（前后端两目录）
+# DeepSeek Agent 聊天应用（Vue 3 + FastAPI）
 
-第 2～5 次作业把这个项目从命令行聊天做到 FastAPI + SQLite + SQLAlchemy ORM 的 Web 服务；
-第 6 次只做工程整理，把仓库拆成清晰的前后端两目录：
+第八次作业：把聊天机器人升级成**能调用搜索工具的 Agent**，并为它重写一套带路由与状态管理的 Vue 前端。
+第 2～7 次的演进（CLI → FastAPI → SQLite → ORM → Vue → 提交板）保留在仓库历史里。
 
-- `backend/`：聊天机器人后端（FastAPI + SQLAlchemy + SQLite + 测试），以及原来的聊天页源码 `webui/` 与构建脚本
-- `frontend/`：Vue 3 + Vite + Naive UI 的**聊天界面**，含会话栏、消息气泡、代码块、空状态与深浅主题
+- `backend/`：FastAPI + SQLAlchemy + SQLite；新增 `search_web` 工具与 `POST /agent` 最多 5 轮的循环
+- `frontend/`：Vue 3 + Vite + Vue Router + Pinia + Naive UI；`/chat/:sessionId?`、`/about` 与 404 页
 
-> 前端已通过 Vite 代理接上后端：**先启动 `backend/`（8000），再启动 `frontend/`（5173）**，
-> 会话列表、历史消息、流式对话、删除会话都是真实数据，接口说明见 [frontend/README.md](frontend/README.md)。
+后端是一个标准的 **src 布局** Python 项目：`backend/src/chatbot/` 是包，`backend/tests/` 与它平级，
+`backend/pyproject.toml` 是唯一配置源；先 `pip install -e ".[dev]"` 才能 import（不再用 `pythonpath` 兜底）。
 
-## 一键启动（推荐）
+## 快速开始
 
-在仓库根目录执行一条命令，后端和前端一起起来：
+### 1. 后端（8000）
 
-~~~powershell
-.\start.ps1
-~~~
-
-脚本会依次启动 uvicorn（8000）与 vite（5173），等两者就绪后自动打开浏览器；
-按 `Ctrl+C` 同时停止两个服务。不想自动开浏览器就加 `-NoBrowser`：
-
-~~~powershell
-.\start.ps1 -NoBrowser
-~~~
-
-> 首次使用前仍需各装一次依赖：`cd backend; pip install -e ".[dev]"`、`cd frontend; npm install`。
-
-## 目录结构
-
-~~~text
-.
-├── backend/                 # 后端（必须在 backend/ 目录下执行命令）
-│   ├── src/chatbot/         # FastAPI 应用（api / services / repositories / db / llm）
-│   ├── webui/               # 聊天页源码，构建成 src/chatbot/static/index.html
-│   ├── scripts/             # build_frontend.py：内联 + 压缩页面
-│   ├── tests/               # 51 个离线测试
-│   ├── pyproject.toml
-│   └── README.md            # 后端的详细说明
-├── frontend/                # Vue 3 + Vite + Naive UI 聊天界面
-│   ├── src/api/client.js    # 调后端 /sessions、/chat/stream
-│   ├── src/components/      # 侧边栏、消息列表、气泡、输入框、空状态
-│   └── index.html
-├── .gitignore
-└── README.md                # 本文件
-~~~
-
-## 后端：安装、启动、测试
-
-**所有命令都在 `backend/` 目录下执行**（`.env`、`chat.db`、`src/chatbot/static/` 都按工作目录或包目录解析）。
-
-~~~powershell
+```powershell
 cd backend
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
 python -m pip install -e ".[dev]"
-
-# 第一次运行：从模板复制配置并填入 DeepSeek API Key
-Copy-Item .env.example .env
-~~~
-
-启动服务（8000 端口）：
-
-~~~powershell
+Copy-Item .env.example .env        # 填 CHATBOT_API_KEY
 python -m uvicorn chatbot.app:app --reload --port 8000
-~~~
+```
 
-- 聊天页面：<http://127.0.0.1:8000/>
 - 接口文档：<http://127.0.0.1:8000/docs>
 - 健康检查：<http://127.0.0.1:8000/health>
 
-跑测试（离线，假模型客户端 + 临时 SQLite，不需要真实 Key）：
+### 2. 前端（开发 5173）
 
-~~~powershell
-python -m pytest -q
-~~~
-
-数据库结构、接口清单、事务设计与聊天页构建方式见 [backend/README.md](backend/README.md)。
-
-## 前端：安装与启动
-
-**先确保后端在 8000 端口运行**（见上一节），再开一个终端：
-
-~~~powershell
+```powershell
 cd frontend
 npm install
-npm run dev
-~~~
+npm run dev                        # http://localhost:5173
+```
 
-浏览器打开 <http://localhost:5173/>，就是完整的聊天界面：
+开发期 Vite 把 `/api` 原样转发到 `127.0.0.1:8000`（见 `vite.config.js`），前端只认一个 base，不需要 rewrite。
 
-- 左侧会话栏：后端返回的真实会话，可新建、搜索、切换、删除，底部切换深浅主题
-- 中间对话区：用户/助手气泡、代码块与复制、流式输出、加载骨架屏、空状态
-- 底部输入区：Enter 发送、Shift+Enter 换行，生成中按钮变成「停止」
-- 顶部：会话标题、`deepseek-chat` 标签、消息数、删除会话（带确认）
+### 3. 生产（8000 同时托管前后端）
 
-开发服务器通过 `vite.config.js` 的代理把 `/chat`、`/sessions`、`/health` 转发到 `127.0.0.1:8000`，
-所以页面里没有跨域问题；消息写进后端 SQLite，刷新或重启服务后仍然在。
-技术栈、目录与接口对照见 [frontend/README.md](frontend/README.md)。
+```powershell
+cd frontend
+npm run build                      # 产物在 frontend/dist
+cd ../backend
+python -m uvicorn chatbot.app:app --host 127.0.0.1 --port 8000
+```
+
+打开 <http://127.0.0.1:8000> 就是新界面；`/chat/u1` 这类深链由后端回退到 `index.html`，刷新不会 404。
+还没 `npm run build` 时，8000 会自动退回旧的单文件聊天页，保证服务可用。
+
+也可以直接 `.start.ps1` 一键起后端 + 前端开发服务器。
+
+## 目录结构
+
+```text
+第8次作业/
+├── backend/                    # Python 项目根（src 布局）
+│   ├── pyproject.toml          # 元数据 / 依赖 / entry / pytest / ruff / mypy
+│   ├── src/chatbot/
+│   │   ├── api/                # Controller：chat / sessions / study / system / agent
+│   │   ├── services/           # Service：chat_service / agent_service / agent_loop
+│   │   ├── repositories/       # Repository：session_repository / search_repository
+│   │   ├── models/schemas.py   # Pydantic 出入参
+│   │   ├── core/               # config / exceptions / prompts / clock
+│   │   ├── db/ llm/            # ORM 引擎与模型客户端（llm/tools.py 放工具 schema）
+│   │   └── app.py              # 应用装配（create_app / app）
+│   ├── tests/unit/             # Agent 循环、搜索归一化等纯逻辑
+│   ├── tests/integration/      # 接口链路（TestClient）
+│   └── webui/                  # 旧聊天页源码，作为 dist 缺失时的兜底
+├── frontend/                   # Vue 3 工程
+│   └── src/
+│       ├── api/                # client.js（统一 base/错误）+ stream.js
+│       ├── stores/             # chat.js（会话/消息/Agent）、ui.js（主题/侧栏）
+│       ├── router/index.js     # 三个路由，视图全部懒加载
+│       ├── views/              # ChatView / SessionsView（/about）/ NotFoundView
+│       └── components/         # 侧栏、头部、消息、气泡、输入、空状态、AgentSteps
+├── docs/images/                # 截图（设计说明书用）
+└── README.md
+```
+
+## 接口
+
+| 方法 | 路径 | 用途 |
+| --- | --- | --- |
+| POST | `/agent` | Agent 循环，返回 `reply + steps + sources` |
+| POST | `/chat` | 一问一答（原有） |
+| POST | `/chat/stream` | 流式回复（原有） |
+| GET | `/sessions`、`/sessions/overview`、`/sessions/{id}/messages?keyword=` | 会话与历史（原有） |
+| DELETE | `/sessions/{id}` | 删除会话（原有） |
+| POST | `/study/word` | 单词讲解（原有） |
+| GET | `/health`、`/docs`、`/openapi.json` | 系统 |
+
+所有接口在 `/api` 前缀下再挂一份（`/api/agent`、`/api/sessions` …，不重复进 OpenAPI），
+这样开发代理和生产托管用同一个 base。
+
+## Agent 怎么跑
+
+```text
+用户问题
+  → 模型（带 search_web 工具定义）
+  → 有 tool_calls：Repository 调 DeepSeek 搜索，结果作为 role=tool 追加
+  → 再次请求模型
+  → 没有 tool_calls：得到最终回答，写库并返回
+  → 最多 5 轮；超出后追加“直接回答”指令，去掉 tools 再请求一次
+```
+
+- 搜索失败不 500：`SearchError` 被循环捕获，以 `{"error": ...}` 交给模型，由模型降级回答；
+- 来源按 URL 去重，`summary` 截断到 500 字，`count` 夹到 1–5；
+- 一轮成功才写历史，失败不留半轮；
+- 未知工具、坏 JSON 参数都不抛异常。
+
+## 测试
+
+```powershell
+cd backend
+python -m pytest -q          # 71 条，全部离线（假模型 + 替身搜索）
+```
+
+`tests/unit` 覆盖 Agent 循环与搜索结果归一化；`tests/integration` 覆盖接口、事务、会话与静态托管。
+
+## 两个 PR
+
+| 分支 | 内容 |
+| --- | --- |
+| `feat/agent-loop` | 后端：搜索仓库、Agent 循环、`/agent`、`/api` 别名、离线测试 |
+| `feat/vue-ui` | 前端：Router + Pinia + 三个视图 + Agent UI；后端托管 `frontend/dist` 与深链回退 |
+
+## 几个有意的取舍
+
+- **第二页用 `/about`**：作业允许 `/sessions` 或 `/about`，而 `/sessions` 是后端接口路径；
+  生产环境前端与接口同源，访问 `/sessions` 会先命中 API，所以管理页放在 `/about`。
+- **错误体保持 `{"detail": ...}`**：课程书里讲了统一信封 `{code,data,msg}`，但第八次作业把响应形状写死了，
+  这里以作业验收为准，只保留“全局异常处理器统一收敛”的做法。
+- **保持 JavaScript**：作业与既有工程都是 JS，不引入 TypeScript 迁移成本。
+- **`backend/` 作为 Python 项目根**：等价于书里的 `myproject/`，包在 `backend/src/chatbot/`，符合 src 布局。
 
 ## 仓库卫生
 
-根 `.gitignore` 已忽略 `node_modules/`、`dist/`、`.env`、`*.db`、`__pycache__/`，这些都不进仓库。
+`.gitignore` 已忽略 `node_modules/`、`dist/`、`.env`、`*.db`、`__pycache__/`。
