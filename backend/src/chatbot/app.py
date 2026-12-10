@@ -9,12 +9,13 @@
 
 from __future__ import annotations
 
+import os
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI, Request
-from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from . import __version__
@@ -24,6 +25,18 @@ from .core.exceptions import ChatbotError
 from .repositories.session_repository import SQLiteSessionRepository
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
+# 仓库根 = backend/src/chatbot/app.py 往上四层；Vue 构建产物在 frontend/dist
+FRONTEND_DIST = Path(__file__).resolve().parents[3] / "frontend" / "dist"
+
+
+def resolve_frontend_dir() -> Path | None:
+    """优先用 Vue 构建产物；没构建就返回 None，退回旧的单文件聊天页。
+
+    可用 CHATBOT_FRONTEND_DIST 指向别处（测试与部署都用得上）。
+    """
+    configured = os.getenv("CHATBOT_FRONTEND_DIST")
+    candidate = Path(configured) if configured else FRONTEND_DIST
+    return candidate if (candidate / "index.html").is_file() else None
 
 
 @asynccontextmanager
@@ -34,7 +47,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     yield
 
 
-def create_app() -> FastAPI:
+def create_app(*, frontend_dir: Path | None = None) -> FastAPI:
     application = FastAPI(
         title="DeepSeek 对话机器人 API",
         description="分层架构的 HTTP 聊天服务，会话数据持久化到 SQLite。",
@@ -59,9 +72,28 @@ def create_app() -> FastAPI:
         return JSONResponse(status_code=exc.status_code, content={"detail": exc.message})
 
     # 挂载必须放在所有路由之后：接口优先匹配，剩下的才去找静态页面
-    application.mount(
-        "/", StaticFiles(directory=STATIC_DIR, html=True), name="frontend"
-    )
+    dist = frontend_dir if frontend_dir is not None else resolve_frontend_dir()
+    if dist is not None and (dist / "index.html").is_file():
+        assets = dist / "assets"
+        if assets.is_dir():
+            application.mount(
+                "/assets", StaticFiles(directory=str(assets)), name="assets"
+            )
+
+        @application.get("/{full_path:path}", include_in_schema=False)
+        def spa_fallback(full_path: str) -> FileResponse:
+            """history 模式回退：能命中的静态文件照常返回，其余交给 index.html。"""
+            root = dist.resolve()
+            candidate = (root / full_path).resolve()
+            if full_path and root in candidate.parents and candidate.is_file():
+                return FileResponse(candidate)
+            return FileResponse(root / "index.html")
+
+    else:
+        # 兜底：还没 npm run build 时，8000 仍然能打开旧的单文件聊天页
+        application.mount(
+            "/", StaticFiles(directory=STATIC_DIR, html=True), name="frontend"
+        )
     return application
 
 
