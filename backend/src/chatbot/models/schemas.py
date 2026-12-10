@@ -21,6 +21,32 @@ class ChatResponse(BaseModel):
     reply: str
 
 
+class AgentRequest(ChatRequest):
+    """与 /chat 相同的请求体；单独声明是为了在 OpenAPI 里区分用途。"""
+
+
+class AgentStep(BaseModel):
+    """一次工具调用：前端据此展示“正在/已经搜索了什么”。"""
+
+    type: str = "search"
+    query: str = ""
+    count: int = 0
+
+
+class AgentSource(BaseModel):
+    """可点击的来源链接；同一个 URL 只出现一次。"""
+
+    title: str = ""
+    url: str
+
+
+class AgentResponse(BaseModel):
+    session_id: str
+    reply: str
+    steps: list[AgentStep] = Field(default_factory=list)
+    sources: list[AgentSource] = Field(default_factory=list)
+
+
 class SessionOverview(BaseModel):
     id: str
     title: str = ""
