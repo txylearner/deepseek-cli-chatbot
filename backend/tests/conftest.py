@@ -10,9 +10,11 @@ from types import SimpleNamespace
 import pytest
 from fastapi.testclient import TestClient
 
+from chatbot.api.deps import get_search_repository
 from chatbot.app import app
 from chatbot.core.config import get_settings
 from chatbot.repositories.session_repository import SQLiteSessionRepository
+from tests.harness import FakeAgentClient, FakeSearchRepository
 
 DEFAULT_CHUNKS = ("你好", "，我是助手。")
 
@@ -74,3 +76,30 @@ def api(fake_client, tmp_path):
         yield client
     app.state.model_client = None
     app.state.repository = None
+
+
+@pytest.fixture
+def fake_agent_client() -> FakeAgentClient:
+    """脚本化的假客户端：用例自己往 .completions.responses 里塞响应。"""
+    return FakeAgentClient()
+
+
+@pytest.fixture
+def fake_search() -> FakeSearchRepository:
+    """固定结果的搜索仓库替身。"""
+    return FakeSearchRepository()
+
+
+@pytest.fixture
+def agent_api(fake_agent_client, fake_search, tmp_path):
+    """Agent 接口专用 TestClient：依赖替换掉搜索，模型走脚本。"""
+    app.state.repository = SQLiteSessionRepository(tmp_path / "chat.db")
+    app.state.model_client = fake_agent_client
+    app.state.search_repository = None
+    app.dependency_overrides[get_search_repository] = lambda: fake_search
+    with TestClient(app) as client:
+        yield client
+    app.dependency_overrides.clear()
+    app.state.model_client = None
+    app.state.repository = None
+    app.state.search_repository = None
